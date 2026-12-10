@@ -215,6 +215,14 @@ namespace NailDesignerAPI.Services {
             if( appointment == null )
                 return ServiceResult<AppointmentDTO>.NotFound( "Agendamento não encontrado." );
 
+            // Keep the previous state to know what chaged
+            var oldStart = appointment.StartTime;
+            var oldStatus = appointment.Status;
+
+            // Only active appointments take up a time slot
+            bool needSlot = dto.Status == AppointmentStatus.Scheduled
+                || dto.Status == AppointmentStatus.Confirmed;
+
             // step 2 - take the service type from the database
             var serviceType = await _context.ServiceTypes.FindAsync( dto.ServiceTypeId );
 
@@ -236,26 +244,29 @@ namespace NailDesignerAPI.Services {
 
             DateTime endTime = dto.StartTime.AddMinutes( totalMinutes );
 
-            // step 5 - validate overlaps
-            bool hasConflict = await _context.Appointments
-                .Where( a => a.Status != AppointmentStatus.Cancelled && a.Id != id )
-                .AnyAsync( a =>
-                    dto.StartTime < a.EndTime &&
-                    endTime > a.StartTime
-                );
+            if( needSlot ) {
 
-            if( hasConflict )
-                return ServiceResult<AppointmentDTO>.Conflict( "Conflito de horário encontrado." );
+                // step 5 - validate overlaps
+                bool hasConflict = await _context.Appointments
+                    .Where( a => a.Status != AppointmentStatus.Cancelled && a.Id != id )
+                    .AnyAsync( a =>
+                        dto.StartTime < a.EndTime &&
+                        endTime > a.StartTime
+                    );
 
-            // step 5.5 - validate blocked times
-            bool hasBlockedConflict = await _context.BlockedTimes
-                .AnyAsync( b =>
-                    dto.StartTime < b.EndTime &&
-                    endTime > b.StartTime
-                );
+                if( hasConflict )
+                    return ServiceResult<AppointmentDTO>.Conflict( "Conflito de horário encontrado." );
 
-            if( hasBlockedConflict )
-                return ServiceResult<AppointmentDTO>.Conflict( "Horário bloqueado. Verifique a disponibilidade." );
+                // step 5.5 - validate blocked times
+                bool hasBlockedConflict = await _context.BlockedTimes
+                    .AnyAsync( b =>
+                        dto.StartTime < b.EndTime &&
+                        endTime > b.StartTime
+                    );
+
+                if( hasBlockedConflict )
+                    return ServiceResult<AppointmentDTO>.Conflict( "Horário bloqueado. Verifique a disponibilidade." );
+            }
 
             // step 6 - calculate the totalPrice
             // Use the saves price if the service not changed, else, use the current price of the new service
@@ -272,7 +283,7 @@ namespace NailDesignerAPI.Services {
             totalPrice -= dto.Discount;
 
             // step 7 - update the appointment
-            appointment.TotalPrice = servicePrice;
+            appointment.ServicePrice = servicePrice;
             appointment.TotalPrice = totalPrice;
             appointment.Discount = dto.Discount;
             appointment.StartTime = dto.StartTime;
@@ -304,6 +315,21 @@ namespace NailDesignerAPI.Services {
             }
 
             await _context.SaveChangesAsync();
+
+            // step 8.5 - Notify the client by WhatsApp
+            bool becameCancelled = dto.Status == AppointmentStatus.Cancelled
+                && oldStatus != AppointmentStatus.Cancelled;
+
+            if( becameCancelled ) {
+                if( dto.CancellationReason != CancellationReason.NoShow ) {
+                    await _whatsAppService.SendAppointmentCancelledAsync(
+                        appointment.Client.Phone, appointment.Client.Name, oldStart, serviceType.Name );
+                }
+
+            } else if( needSlot && dto.StartTime != oldStart ) {
+                await _whatsAppService.SendAppointmentRescheduledAsync(
+                    appointment.Client.Phone, appointment.Client.Name, oldStart, appointment.StartTime, serviceType.Name );
+            }
 
             // step 9 - return the AppointmentDTO
             return ServiceResult<AppointmentDTO>.Ok( new AppointmentDTO {

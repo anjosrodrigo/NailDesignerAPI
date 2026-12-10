@@ -75,6 +75,30 @@ namespace NailDesignerAPI.Services {
             return await SendMessageAsync( phone, message );
         }
 
+        public async Task<bool> SendAppointmentRescheduledAsync( string phone, string clientName, DateTime oldStart, DateTime newStart, string serviceName ) {
+
+            var message = $"Olá {clientName}! 😊\n" +
+                          $"Seu agendamento foi alterado.\n\n" +
+                          $"De: {oldStart:dd/MM/yyyy} às {oldStart:HH:mm}\n" +
+                          $"Para: {newStart:dd/MM/yyyy} às {newStart:HH:mm}\n" +
+                          $"💅 Serviço: {serviceName}\n\n" +
+                          $"Qualquer dúvida, é só responder esta mensagem.";
+
+            return await SendMessageAsync( phone, message );
+        }
+
+        public async Task<bool> SendAppointmentCancelledAsync( string phone, string clientName, DateTime startTime, string serviceName ) {
+
+            var message = $"Olá {clientName}!\n" +
+                          $"Seu agendamento foi cancelado:\n\n" +
+                          $"📅 Data: {startTime:dd/MM/yyyy}\n" +
+                          $"⏰ Horário: {startTime:HH:mm}\n" +
+                          $"💅 Serviço: {serviceName}\n\n" +
+                          $"Se quiser remarcar, é só responder esta mensagem.";
+
+            return await SendMessageAsync( phone, message );
+        }
+
         public async Task<bool> SendBirthdayMessageAsync( string phone, string clientName ) {
 
             var message = $"🎉 Feliz Aniversário, {clientName}! 🎂\n\n" +
