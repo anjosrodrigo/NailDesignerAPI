@@ -54,14 +54,17 @@ namespace NailDesignerAPI.Services {
 
             foreach( var appointment in appointments ) {
 
-                await whatsApp.SendAppointmentReminderAsync(
+                bool sent = await whatsApp.SendAppointmentReminderAsync(
                     appointment.Client.Phone,
                     appointment.Client.Name,
                     appointment.StartTime,
                     appointment.ServiceType.Name
                     );
 
-                _logger.LogInformation( $"Reminder sent to {appointment.Client.Name}" );
+                if( sent )
+                    _logger.LogInformation( "Reminder sent to {Client}", appointment.Client.Name );
+                else
+                    _logger.LogWarning( "Reminder failed for {Client}", appointment.Client.Name );
             }
         }
 
@@ -81,12 +84,15 @@ namespace NailDesignerAPI.Services {
 
             foreach( var client in clients ) {
 
-                await whatsApp.SendBirthdayMessageAsync(
+                bool sent = await whatsApp.SendBirthdayMessageAsync(
                     client.Phone,
                     client.Name
                     );
 
-                _logger.LogInformation( $"Birthday message sent to {client.Name}" );
+                if( sent )
+                    _logger.LogInformation( "Birthday message sent to {Name}", client.Name );
+                else
+                    _logger.LogWarning( "Birthday message failed for {Name}", client.Name );
             }
         }
 

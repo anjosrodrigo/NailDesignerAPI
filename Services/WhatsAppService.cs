@@ -6,13 +6,19 @@ namespace NailDesignerAPI.Services {
 
         private readonly HttpClient _httpClient;
         private readonly IConfiguration _configuration;
+        private readonly ILogger<WhatsAppService> _logger;
 
-        public WhatsAppService( HttpClient httpClient, IConfiguration configuration ) {
+        public WhatsAppService( HttpClient httpClient, IConfiguration configuration, ILogger<WhatsAppService> logger ) {
             _httpClient = httpClient;
             _configuration = configuration;
+            _logger = logger;
         }
 
         public async Task<bool> SendMessageAsync( string phone, string message ) {
+
+            // Mask the phone number for logging purposes (personal data, LGPD)
+            var masked = phone.Length > 4 ? $"***{phone[ ^4.. ]}" : "***";
+
             try {
                 var instance = _configuration[ "WhatsApp:Instance" ];
                 var apikey = _configuration[ "WhatsApp:ApiKey" ];
@@ -21,12 +27,8 @@ namespace NailDesignerAPI.Services {
                 _httpClient.DefaultRequestHeaders.Clear();
                 _httpClient.DefaultRequestHeaders.Add( "apikey", apikey );
 
-                var payload = new {
-                    number = phone,
-                    text = message
-                };
+                var json = JsonSerializer.Serialize( new { number = phone, text = message } );
 
-                var json = JsonSerializer.Serialize( payload );
                 var content = new StringContent( json, Encoding.UTF8, "application/json" );
 
                 var response = await _httpClient.PostAsync(
@@ -34,15 +36,22 @@ namespace NailDesignerAPI.Services {
                     content
                 );
 
-                return response.IsSuccessStatusCode;
+                if( !response.IsSuccessStatusCode ) {
+                    var body = await response.Content.ReadAsStringAsync();
+                    _logger.LogError( "WhatsApp send failed for {Phone}. Status {Status}: {Body}",
+                        masked, (int)response.StatusCode, body );
+                    return false;
+                }
+
+                return true;
             }
             catch( Exception ex ) {
-                Console.WriteLine( $"WhatsApp error: {ex.Message}" );
+                _logger.LogError( ex, "WhatsApp send threw an exception for {Phone}", masked );
                 return false;
             }
         }
 
-        public async Task SendAppointmentConfirmationAsync( string phone, string clientName, DateTime startTime, string serviceName ) {
+        public async Task<bool> SendAppointmentConfirmationAsync( string phone, string clientName, DateTime startTime, string serviceName ) {
 
             var message = $"Olá {clientName}! 😊 \n" +
                           $"Seu agendamento foi confirmado!\n\n" +
@@ -51,10 +60,10 @@ namespace NailDesignerAPI.Services {
                           $"💅 Serviço: {serviceName}\n\n" +
                           $"Aguardamos você!";
 
-            await SendMessageAsync( phone, message );
+            return await SendMessageAsync( phone, message );
         }
 
-        public async Task SendAppointmentReminderAsync( string phone, string clientName, DateTime startTime, string serviceName ) {
+        public async Task<bool> SendAppointmentReminderAsync( string phone, string clientName, DateTime startTime, string serviceName ) {
 
             var message = $"Olá {clientName}! 😊\n" +
                           $"Lembrando seu agendamento amanhã:\n\n" +
@@ -63,16 +72,16 @@ namespace NailDesignerAPI.Services {
                           $"Por gentileza, confirme sua presença respondendo SIM ou NÃO.\n" +
                           $"Caso não confirme, seu agendamento será cancelado automaticamente.";
 
-            await SendMessageAsync( phone, message );
+            return await SendMessageAsync( phone, message );
         }
 
-        public async Task SendBirthdayMessageAsync( string phone, string clientName ) {
+        public async Task<bool> SendBirthdayMessageAsync( string phone, string clientName ) {
 
             var message = $"🎉 Feliz Aniversário, {clientName}! 🎂\n\n" +
                           $"Que seu dia seja incrível!\n\n" +
                           $"Com carinho, sua Nail Designer 💅";
 
-            await SendMessageAsync( phone, message );
+            return await SendMessageAsync( phone, message );
         }
     }
 }

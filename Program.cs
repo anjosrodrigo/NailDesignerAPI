@@ -56,7 +56,9 @@ builder.Services.AddAuthentication( JwtBearerDefaults.AuthenticationScheme )
 
 builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddHttpClient<WhatsAppService>();
+builder.Services.AddHttpClient<WhatsAppService>( client => {
+    client.Timeout = TimeSpan.FromSeconds( 10 );
+} );
 //builder.Services.AddHostedService<AppointmentReminderService>();
 // Registra como Singleton para injeção no Controller
 builder.Services.AddSingleton<AppointmentReminderService>();
