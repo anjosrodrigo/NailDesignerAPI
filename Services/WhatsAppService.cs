@@ -70,7 +70,7 @@ namespace NailDesignerAPI.Services {
                           $"⏰ Horário: {startTime:HH:mm}\n" +
                           $"💅 Serviço: {serviceName} \n\n" +
                           $"Por gentileza, confirme sua presença respondendo SIM ou NÃO.\n" +
-                          $"Caso não confirme, seu agendamento será cancelado automaticamente.";
+                          $"Caso não confirme, seu agendamento será considerado cancelado.";
 
             return await SendMessageAsync( phone, message );
         }
